@@ -1,0 +1,107 @@
+package main
+
+import (
+	"errors"
+	"gitlab/silence/config"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	humanDateFmt string = "2006-01-02 15:04:05"
+)
+
+var (
+	flags               *config.Flags
+	errInvalidTimestamp error = errors.New("invalid timestamp")
+)
+
+type expireParams struct {
+	startDateTime time.Time
+}
+
+// newExpireParams creates a new instance of expireParams
+func newExpireParams(startDateTime string) (*expireParams, error) {
+	sdt, err := time.Parse(humanDateFmt, startDateTime)
+	if err != nil {
+		return nil, err
+	}
+	return &expireParams{
+		startDateTime: sdt,
+	}, nil
+}
+
+func (ep *expireParams) nextDay(expire string) (expireDateTime time.Time, err error) {
+	// The expire string should always be "hh:mm"
+	if len(expire) != 5 {
+		err = errInvalidTimestamp
+		return
+	}
+	hm := strings.Split(expire, ":")
+	// A failure here indicates more or less than a single colon
+	if len(hm) != 2 {
+		err = errInvalidTimestamp
+		return
+	}
+	// Convert the hour string to an int
+	var h int
+	h, err = strconv.Atoi(hm[0])
+	if err != nil {
+		return
+	}
+	if h < 0 || h > 23 {
+		err = errInvalidTimestamp
+		return
+	}
+	// Convert the minute string to an int
+	var m int
+	m, err = strconv.Atoi(hm[1])
+	if err != nil {
+		return
+	}
+	if m < 0 || m > 59 {
+		err = errInvalidTimestamp
+		return
+	}
+	// The next day will always be the start date + 24 hours
+	plus24 := ep.startDateTime.Add(time.Hour * 24)
+	yyyy, mm, dd := plus24.Date()
+	// Override the plus24 Hours and Minutes with the defined expiry Hours and Minutes
+	expireDateTime = time.Date(yyyy, mm, dd, h, m, 0, 0, plus24.Location())
+	return
+}
+
+// addDuration takes a time.Time object and adds a duration string (E.g. 25h15m)
+func (ep *expireParams) addDuration(duration string) (time.Time, error) {
+	var future time.Time
+	d, err := time.ParseDuration(duration)
+	if err != nil {
+		return future, err
+	}
+	future = ep.startDateTime.Add(d)
+	return future, err
+}
+
+func (ep *expireParams) nextWeekday(expire string) (nwd time.Time, err error) {
+	nd, err := ep.nextDay(expire)
+	if err != nil {
+		return
+	}
+	weekday := int(nd.Weekday())
+	if weekday == 6 {
+		// The morning is a Saturday, advance by 48 hours
+		nwd = nd.Add(time.Hour * 48)
+	} else if weekday == 0 {
+		// The morning is a Sunday, advance by 24 hours
+		nwd = nd.Add(time.Hour * 24)
+	} else {
+		// Do nothing.  The next day doesn't fall on a weekend.
+		nwd = nd
+	}
+	return
+}
+
+func main() {
+	flags = config.ParseFlags()
+}

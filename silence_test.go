@@ -1,0 +1,131 @@
+package main
+
+import (
+	"testing"
+	"time"
+)
+
+func TestDuration(t *testing.T) {
+	start := "2024-01-01 13:35:35"
+	expectedEnd, err := time.Parse(humanDateFmt, "2024-01-02 15:05:35")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ep, err := newExpireParams(start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end, err := ep.addDuration("25h30m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if end != expectedEnd {
+		t.Errorf("Unexpected timestamp: Expected=%s, Got=%s", expectedEnd.Format(humanDateFmt), end.Format(humanDateFmt))
+	}
+}
+
+func TestBadExpire(t *testing.T) {
+	// Create a list of test data.
+	var tests = []struct {
+		startDateTime string
+		expiryTime    string
+		shouldPass    bool
+	}{
+		{"2024-11-01 15:05:35", "09::00", false},
+		{"2024-11-02 00:00:01", "100:15", false},
+		{"2024-11-02 00:01:00", "10:61", false},
+		{"2024-11-04 23:59:59", "00:00", true},
+	}
+
+	// Iterate through the test data
+	for _, tt := range tests {
+		ep, err := newExpireParams(tt.startDateTime)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reportedNextDay, err := ep.nextDay(tt.expiryTime)
+		// An unexpected error occurred
+		if err != nil && err != errInvalidTimestamp {
+			t.Fatalf("Test \"%s\": Unexpectedly failed with: %v", tt.startDateTime, err)
+		}
+		// No error occurred but the test should not pass
+		if err == nil && !tt.shouldPass {
+			t.Fatalf("Test \"%s\": No error was returned but it should have failed.  Reported nextDay: %s", tt.startDateTime, reportedNextDay.Format(humanDateFmt))
+		}
+		if err == errInvalidTimestamp && tt.shouldPass {
+			t.Errorf("Test \"%s\": Failed with %v but was expected to pass.", tt.startDateTime, err)
+		}
+	}
+}
+
+func TestNextDay(t *testing.T) {
+	// Create a list of test data.
+	var tests = []struct {
+		startDateTime  string
+		expiryTime     string
+		expectedResult string
+	}{
+		{"2024-11-01 15:05:35", "09:00", "2024-11-02 09:00:00"}, // Friday to Monday
+		{"2024-11-02 00:00:01", "10:15", "2024-11-03 10:15:00"}, // Saturday to Monday
+		{"2024-11-04 23:59:59", "00:00", "2024-11-05 00:00:00"}, // Monday to Tuesday (at midnight)
+		{"2025-04-04 00:00:00", "00:00", "2025-04-05 00:00:00"}, // Friday to Monday (at midnight)
+		{"2024-12-31 21:01:01", "09:00", "2025-01-01 09:00:00"}, // Tuesday to Wednesday (New Year)
+		{"2023-12-29 09:00:00", "15:15", "2023-12-30 15:15:00"}, // Friday to Monday (New Year)
+		{"2032-02-28 00:00:01", "23:59", "2032-02-29 23:59:00"}, // Saturday to Monday (Leap Year)
+	}
+
+	// Iterate through the test data
+	for _, tt := range tests {
+		ep, err := newExpireParams(tt.startDateTime)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expectedResult, err := time.Parse(humanDateFmt, tt.expectedResult)
+		if err != nil {
+			t.Fatal(err)
+		}
+		nd, err := ep.nextDay(tt.expiryTime)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if nd != expectedResult {
+			t.Errorf("Unexpected next morning: Expected=%s, Got=%s", expectedResult.Format(humanDateFmt), nd.Format(humanDateFmt))
+		}
+	}
+}
+
+func TestNextWeekday(t *testing.T) {
+	// Create a list of test data.
+	var tests = []struct {
+		startDateTime  string
+		expiryTime     string
+		expectedResult string
+	}{
+		{"2024-11-01 15:05:35", "09:00", "2024-11-04 09:00:00"}, // Friday to Monday
+		{"2024-11-02 00:00:01", "10:15", "2024-11-04 10:15:00"}, // Saturday to Monday
+		{"2024-11-04 23:59:59", "00:00", "2024-11-05 00:00:00"}, // Monday to Tuesday (at midnight)
+		{"2025-04-04 00:00:00", "00:00", "2025-04-07 00:00:00"}, // Friday to Monday (at midnight)
+		{"2024-12-31 21:01:01", "09:00", "2025-01-01 09:00:00"}, // Tuesday to Wednesday (New Year)
+		{"2023-12-29 09:00:00", "15:15", "2024-01-01 15:15:00"}, // Friday to Monday (New Year)
+		{"2032-02-28 00:00:01", "23:59", "2032-03-01 23:59:00"}, // Saturday to Monday (Leap Year)
+	}
+
+	// Iterate through the test data
+	for _, tt := range tests {
+		ep, err := newExpireParams(tt.startDateTime)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expectedResult, err := time.Parse(humanDateFmt, tt.expectedResult)
+		if err != nil {
+			t.Fatal(err)
+		}
+		nwd, err := ep.nextWeekday(tt.expiryTime)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if nwd != expectedResult {
+			t.Errorf("Unexpected result using input \"%s\": Wanted=%s, Got=%s", tt.startDateTime, tt.expectedResult, nwd.Format(humanDateFmt))
+		}
+	}
+}
