@@ -2,7 +2,9 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"gitlab/silence/config"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -102,6 +104,34 @@ func (ep *expireParams) nextWeekday(expire string) (nwd time.Time, err error) {
 	return
 }
 
-func main() {
+func flagHandler() {
 	flags = config.ParseFlags()
+	if flags.StartTime == "" {
+		now := time.Now().UTC()
+		flags.StartTime = now.Format(humanDateFmt)
+	}
+	ep, err := newExpireParams(flags.StartTime)
+	if err != nil {
+		fmt.Printf("Failed to initiate expiry object: %v", err)
+		os.Exit(1)
+	}
+	if flags.Weekday {
+		nwd, err := ep.nextWeekday(flags.ExpireTime)
+		if err != nil {
+			fmt.Printf("Failed to generate Next Weekday: %v", err)
+			os.Exit(1)
+		}
+		fmt.Println(nwd.Format(time.RFC3339))
+	} else {
+		nd, err := ep.nextDay(flags.ExpireTime)
+		if err != nil {
+			fmt.Printf("Failed to generate Next Day: %v", err)
+			os.Exit(1)
+		}
+		fmt.Println(nd.Format(time.RFC3339))
+	}
+}
+
+func main() {
+	flagHandler()
 }
