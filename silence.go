@@ -17,6 +17,7 @@ const (
 var (
 	flags               *config.Flags
 	errInvalidTimestamp error = errors.New("invalid timestamp")
+	errExpireInPast     error = errors.New("expiry is in the past")
 )
 
 type expireParams struct {
@@ -34,13 +35,13 @@ func newExpireParams(startDateTime string) (*expireParams, error) {
 	}, nil
 }
 
-func (ep *expireParams) nextDay(expire string) (expireDateTime time.Time, err error) {
-	// The expire string should always be "hh:mm"
-	if len(expire) != 5 {
+func (ep *expireParams) nextDay(expireTime string, expireDays int) (expireDateTime time.Time, err error) {
+	// The expireTime string should always be "hh:mm"
+	if len(expireTime) != 5 {
 		err = errInvalidTimestamp
 		return
 	}
-	hm := strings.Split(expire, ":")
+	hm := strings.Split(expireTime, ":")
 	// A failure here indicates more or less than a single colon
 	if len(hm) != 2 {
 		err = errInvalidTimestamp
@@ -67,10 +68,14 @@ func (ep *expireParams) nextDay(expire string) (expireDateTime time.Time, err er
 		return
 	}
 	// The next day will always be the start date + 24 hours
-	plus24 := ep.startDateTime.Add(time.Hour * 24)
+	plus24 := ep.startDateTime.Add(time.Hour * 24 * time.Duration(expireDays))
 	yyyy, mm, dd := plus24.Date()
 	// Override the plus24 Hours and Minutes with the defined expiry Hours and Minutes
 	expireDateTime = time.Date(yyyy, mm, dd, h, m, 0, 0, plus24.Location())
+	if expireDateTime.Before(ep.startDateTime) {
+		err = errExpireInPast
+		return
+	}
 	return
 }
 
@@ -85,8 +90,8 @@ func (ep *expireParams) addDuration(duration string) (time.Time, error) {
 	return future, err
 }
 
-func (ep *expireParams) nextWeekday(expire string) (nwd time.Time, err error) {
-	nd, err := ep.nextDay(expire)
+func (ep *expireParams) nextWeekday(expireTime string, expireDays int) (nwd time.Time, err error) {
+	nd, err := ep.nextDay(expireTime, expireDays)
 	if err != nil {
 		return
 	}
@@ -116,14 +121,14 @@ func flagHandler() {
 		os.Exit(1)
 	}
 	if flags.Weekday {
-		nwd, err := ep.nextWeekday(flags.ExpireTime)
+		nwd, err := ep.nextWeekday(flags.ExpireTime, flags.ExpireDays)
 		if err != nil {
 			fmt.Printf("Failed to generate Next Weekday: %v", err)
 			os.Exit(1)
 		}
 		fmt.Println(nwd.Format(time.RFC3339))
 	} else {
-		nd, err := ep.nextDay(flags.ExpireTime)
+		nd, err := ep.nextDay(flags.ExpireTime, flags.ExpireDays)
 		if err != nil {
 			fmt.Printf("Failed to generate Next Day: %v", err)
 			os.Exit(1)
