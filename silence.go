@@ -79,14 +79,31 @@ func (ep *expireParams) nextDay(expireTime string, expireDays int) (expireDateTi
 }
 
 // addDuration takes a time.Time object and adds a duration string (E.g. 25h15m)
-func (ep *expireParams) addDuration(duration string) (time.Time, error) {
-	var future time.Time
+func (ep *expireParams) addDuration(duration string, weekday bool) (future time.Time, err error) {
 	d, err := time.ParseDuration(duration)
 	if err != nil {
-		return future, err
+		return
 	}
 	future = ep.startDateTime.Add(d)
-	return future, err
+	if weekday {
+		future = skipWeekend(future)
+	}
+	return
+}
+
+func skipWeekend(t time.Time) (wd time.Time) {
+	weekday := int(t.Weekday())
+	if weekday == 6 {
+		// The morning is a Saturday, advance by 48 hours
+		wd = t.Add(time.Hour * 48)
+	} else if weekday == 0 {
+		// The morning is a Sunday, advance by 24 hours
+		wd = t.Add(time.Hour * 24)
+	} else {
+		// Do nothing.  The next day doesn't fall on a weekend.
+		wd = t
+	}
+	return
 }
 
 func (ep *expireParams) nextWeekday(expireTime string, expireDays int) (nwd time.Time, err error) {
@@ -94,17 +111,7 @@ func (ep *expireParams) nextWeekday(expireTime string, expireDays int) (nwd time
 	if err != nil {
 		return
 	}
-	weekday := int(nd.Weekday())
-	if weekday == 6 {
-		// The morning is a Saturday, advance by 48 hours
-		nwd = nd.Add(time.Hour * 48)
-	} else if weekday == 0 {
-		// The morning is a Sunday, advance by 24 hours
-		nwd = nd.Add(time.Hour * 24)
-	} else {
-		// Do nothing.  The next day doesn't fall on a weekend.
-		nwd = nd
-	}
+	nwd = skipWeekend(nd)
 	return
 }
 
@@ -119,7 +126,14 @@ func flagHandler() {
 		fmt.Printf("Failed to initiate expiry object: %v", err)
 		os.Exit(1)
 	}
-	if flags.Weekday {
+	if flags.Duration != "" {
+		expire, err := ep.addDuration(flags.Duration, flags.Weekday)
+		if err != nil {
+			fmt.Printf("Failed to parse duration: %v", err)
+			os.Exit(1)
+		}
+		fmt.Println(expire.Format(time.RFC3339))
+	} else if flags.Weekday {
 		nwd, err := ep.nextWeekday(flags.ExpireTime, flags.ExpireDays)
 		if err != nil {
 			fmt.Printf("Failed to generate Next Weekday: %v", err)

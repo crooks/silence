@@ -6,21 +6,35 @@ import (
 )
 
 func TestDuration(t *testing.T) {
-	start := "2024-01-01 13:35:35"
-	expectedEnd, err := time.Parse(humanDateFmt, "2024-01-02 15:05:35")
-	if err != nil {
-		t.Fatal(err)
+	// Create a list of test data.
+	var tests = []struct {
+		startDateTime  string
+		duration       string
+		weekday        bool
+		expectedResult string
+	}{
+		{"2024-11-05 15:05:35", "1h", false, "2024-11-05 16:05:35"},
+		{"2024-11-06 10:15:00", "25h30m", false, "2024-11-07 11:45:00"},
+		{"2024-11-09 13:14:15", "1h", true, "2024-11-11 14:14:15"}, // Saturday, weekday expiry
 	}
-	ep, err := newExpireParams(start)
-	if err != nil {
-		t.Fatal(err)
-	}
-	end, err := ep.addDuration("25h30m")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if end != expectedEnd {
-		t.Errorf("Unexpected timestamp: Expected=%s, Got=%s", expectedEnd.Format(humanDateFmt), end.Format(humanDateFmt))
+
+	// Iterate through the test data
+	for _, tt := range tests {
+		ep, err := newExpireParams(tt.startDateTime)
+		if err != nil {
+			t.Fatal(err)
+		}
+		end, err := ep.addDuration(tt.duration, tt.weekday)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expected, err := time.Parse(humanDateFmt, tt.expectedResult)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if end != expected {
+			t.Errorf("Unexpected timestamp: Expected=%s, Got=%s", tt.expectedResult, end.Format(humanDateFmt))
+		}
 	}
 }
 
@@ -111,7 +125,7 @@ func TestNextWeekday(t *testing.T) {
 		{"2024-11-04 23:59:59", "00:00", 2, "2024-11-06 00:00:00"}, // Monday to Wednesday (at midnight)
 		{"2024-12-01 09:10:10", "10:00", 0, "2024-12-02 10:00:00"}, // Zero days but on a Sunday
 		{"2024-12-02 09:20:10", "10:00", 0, "2024-12-02 10:00:00"}, // Zero days on a Monday
-		{"2024-12-02 10:20:10", "10:00", 0, "2024-12-02 10:00:00"}, // Zero days on a Monday
+		{"2024-11-30 10:20:10", "10:00", 0, "2024-12-02 10:00:00"}, // Zero days Saurday (in the past)
 		{"2025-04-04 00:00:00", "00:00", 2, "2025-04-07 00:00:00"}, // Friday to Monday (at midnight)
 		{"2025-04-04 00:10:10", "00:00", 5, "2025-04-09 00:00:00"}, // Friday to Monday (at midnight)
 		{"2024-12-31 21:01:01", "09:00", 1, "2025-01-01 09:00:00"}, // Tuesday to Wednesday (New Year)

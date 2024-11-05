@@ -9,6 +9,7 @@ type Flags struct {
 	ExpireTime string
 	ExpireDays int
 	Weekday    bool
+	Duration   string
 }
 
 // parseFlags processes arguments passed on the command line in the format
@@ -19,6 +20,7 @@ func ParseFlags() *Flags {
 	flag.IntVar(&f.ExpireDays, "days", 1, "How many days to silence for")
 	flag.StringVar(&f.StartTime, "start", "", "Define a begin time (default: now)")
 	flag.BoolVar(&f.Weekday, "weekday", false, "Use next weekday instead of next day")
+	flag.StringVar(&f.Duration, "duration", "", "Specify a duration.  E.g. 1h30m")
 	flag.Parse()
 	return f
 }
