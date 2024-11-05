@@ -47,7 +47,7 @@ func TestBadExpire(t *testing.T) {
 		}
 		_, err = ep.nextDay(tt.expiryTime, tt.expireDays)
 		// An unexpected error occurred
-		if err != nil && err != errInvalidTimestamp && err != errExpireInPast {
+		if err != nil && err != errInvalidTimestamp {
 			t.Fatalf("Test \"%s\": Unexpectedly failed with: %v", tt.startDateTime, err)
 		}
 		// No error occurred but the test should not pass
@@ -75,6 +75,7 @@ func TestNextDay(t *testing.T) {
 		{"2024-12-31 21:01:01", "09:00", 1, "2025-01-01 09:00:00"}, // Tuesday to Wednesday (New Year)
 		{"2023-12-29 09:00:00", "15:15", 2, "2023-12-31 15:15:00"}, // Friday to Sunday (New Year)
 		{"2032-02-28 00:00:01", "23:59", 2, "2032-03-01 23:59:00"}, // Saturday to Monday (Leap Year)
+		{"2033-01-02 15:00:00", "14:00", 0, "2033-01-03 14:00:00"}, // Same day (in the past)
 	}
 
 	// Iterate through the test data

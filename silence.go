@@ -17,7 +17,6 @@ const (
 var (
 	flags               *config.Flags
 	errInvalidTimestamp error = errors.New("invalid timestamp")
-	errExpireInPast     error = errors.New("expiry is in the past")
 )
 
 type expireParams struct {
@@ -67,14 +66,14 @@ func (ep *expireParams) nextDay(expireTime string, expireDays int) (expireDateTi
 		err = errInvalidTimestamp
 		return
 	}
-	// The next day will always be the start date + 24 hours
+	// The next day will always be the start date + (n * 24) hours
 	plus24 := ep.startDateTime.Add(time.Hour * 24 * time.Duration(expireDays))
 	yyyy, mm, dd := plus24.Date()
 	// Override the plus24 Hours and Minutes with the defined expiry Hours and Minutes
 	expireDateTime = time.Date(yyyy, mm, dd, h, m, 0, 0, plus24.Location())
+	// If expireDays is 0 then it's possible for the expiry to be in the past.  In this event, we add a day.
 	if expireDateTime.Before(ep.startDateTime) {
-		err = errExpireInPast
-		return
+		expireDateTime = expireDateTime.Add(time.Hour * 24)
 	}
 	return
 }
