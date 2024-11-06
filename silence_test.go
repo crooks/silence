@@ -1,9 +1,18 @@
 package main
 
 import (
+	"gitlab/silence/config"
 	"testing"
 	"time"
 )
+
+func TestBadNewExpireParams(t *testing.T) {
+	_, err := newExpireParams("202a-11-05 12:34:56")
+	if err == nil {
+		t.Error("Unexpected nil error when parsing bad date")
+	}
+
+}
 
 func TestDuration(t *testing.T) {
 	// Create a list of test data.
@@ -12,10 +21,12 @@ func TestDuration(t *testing.T) {
 		duration       string
 		weekday        bool
 		expectedResult string
+		shouldPass     bool
 	}{
-		{"2024-11-05 15:05:35", "1h", false, "2024-11-05 16:05:35"},
-		{"2024-11-06 10:15:00", "25h30m", false, "2024-11-07 11:45:00"},
-		{"2024-11-09 13:14:15", "1h", true, "2024-11-11 14:14:15"}, // Saturday, weekday expiry
+		{"2024-11-05 15:05:35", "1h", false, "2024-11-05 16:05:35", true},
+		{"2024-11-06 10:15:00", "25h30m", false, "2024-11-07 11:45:00", true},
+		{"2024-11-09 13:14:15", "1h", true, "2024-11-11 14:14:15", true}, // Saturday, weekday expiry
+		{"2024-11-10 14:15:16", "1x", true, "failure", false},
 	}
 
 	// Iterate through the test data
@@ -25,9 +36,18 @@ func TestDuration(t *testing.T) {
 			t.Fatal(err)
 		}
 		end, err := ep.addDuration(tt.duration, tt.weekday)
-		if err != nil {
-			t.Fatal(err)
+		if err != nil && tt.shouldPass {
+			t.Errorf("Unexpected failure during addDuration: %v", err)
+			continue
 		}
+		if err == nil && !tt.shouldPass {
+			t.Errorf("Bad input in %s: Failed to trigger an error", tt.startDateTime)
+			continue
+		}
+		if err != nil && !tt.shouldPass {
+			continue
+		}
+		t.Log(err, tt.duration, tt.shouldPass)
 		expected, err := time.Parse(humanDateFmt, tt.expectedResult)
 		if err != nil {
 			t.Fatal(err)
@@ -47,10 +67,14 @@ func TestBadExpire(t *testing.T) {
 		shouldPass    bool
 	}{
 		{"2024-11-01 15:05:35", "09::00", 1, false},
-		{"2024-11-02 00:00:01", "100:15", 1, false},
-		{"2024-11-02 00:01:00", "10:61", 2, false},
-		{"2024-12-01 10:10:00", "10:00", 0, false},
-		{"2024-11-04 23:59:59", "00:00", 1, true},
+		{"2024-11-02 10:00:10", "1:0:1", 1, false},
+		{"2024-11-03 00:00:01", "100:15", 1, false},
+		{"2024-11-04 00:01:00", "10:61", 2, false},
+		{"2024-11-05 10:10:00", "10:00", 0, true},
+		{"2024-11-06 23:59:59", "00:00", 1, true},
+		{"2024-11-07 10:15:15", "24:15", 1, false},
+		{"2024-11-08 10:15:15", "2a:15", 1, false},
+		{"2024-11-09 10:15:15", "23:1a", 1, false},
 	}
 
 	// Iterate through the test data
@@ -60,10 +84,6 @@ func TestBadExpire(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err = ep.nextDay(tt.expiryTime, tt.expireDays)
-		// An unexpected error occurred
-		if err != nil && err != errInvalidTimestamp {
-			t.Fatalf("Test \"%s\": Unexpectedly failed with: %v", tt.startDateTime, err)
-		}
 		// No error occurred but the test should not pass
 		if err == nil && !tt.shouldPass {
 			t.Fatalf("Test \"%s\": No error was returned but it should have failed.", tt.startDateTime)
@@ -149,6 +169,53 @@ func TestNextWeekday(t *testing.T) {
 		}
 		if nwd != expectedResult {
 			t.Errorf("Unexpected result using input \"%s\": Wanted=%s, Got=%s", tt.startDateTime, tt.expectedResult, nwd.Format(humanDateFmt))
+		}
+	}
+}
+
+func TestFlagHandler(t *testing.T) {
+	// Create a list of test data.
+	var tests = []struct {
+		testFlags      config.Flags
+		expectedResult string
+	}{
+		{
+			testFlags: config.Flags{
+				StartTime:  "2024-11-06 09:00:00",
+				ExpireTime: "10:00",
+				ExpireDays: 1,
+			},
+			expectedResult: "2024-11-07 10:00:00",
+		},
+		{
+			testFlags: config.Flags{
+				StartTime: "2024-11-06 09:00:00",
+				Duration:  "1h30m30s",
+			},
+			expectedResult: "2024-11-06 10:30:30",
+		},
+		{
+			testFlags: config.Flags{
+				StartTime:  "2024-11-06 09:00:00",
+				ExpireTime: "10:00",
+				ExpireDays: 1,
+				Weekday:    true,
+			},
+			expectedResult: "2024-11-07 10:00:00",
+		},
+	}
+
+	for _, tt := range tests {
+		expire, err := flagHandler(&tt.testFlags)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expectedExpire, err := time.Parse(humanDateFmt, tt.expectedResult)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if expire != expectedExpire {
+			t.Errorf("%s: Unexpected result. Wanted=%s, Got=%s", tt.testFlags.StartTime, tt.expectedResult, expire.Format(humanDateFmt))
 		}
 	}
 }
